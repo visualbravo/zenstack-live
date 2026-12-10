@@ -51,4 +51,4 @@ With several instances, events from one table are handled at the same time, so a
 
 A single instance handles one event at a time per stream, so slow handlers are usually the bottleneck. If yours do a lot of work, you can forward events to a queue or a [serverless function](/docs/recipes/forwarding-to-serverless) and return quickly, instead of adding instances.
 
-Debezium is the one part that doesn't scale this way. There's one connector per database, and running more of them doesn't make it faster.
+Zebezium is the one part that doesn't scale this way. There's one connector per database, and running more of them doesn't make it faster.

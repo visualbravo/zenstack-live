@@ -29,7 +29,7 @@ const live = new ZenStackLive({
       required: true,
     },
     'redis.url': {
-      description: 'The Redis that Debezium writes to.',
+      description: 'The Redis that Zebezium writes to.',
       type: 'string',
       required: true,
     },
@@ -225,7 +225,7 @@ All events share these fields.
     },
     id: { description: "The event's unique ID. Stays the same on redelivery.", type: 'string' },
     transactionId: { description: 'The transaction that made the change.', type: 'string' },
-    date: { description: 'When Debezium processed the change.', type: 'Date' },
+    date: { description: 'When Zebezium processed the change.', type: 'Date' },
   }}
 />
 

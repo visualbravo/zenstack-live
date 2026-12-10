@@ -63,7 +63,7 @@ services:
     build:
       context: ../zebezium
       dockerfile: ./Dockerfile
-    restart: on-failure
+    restart: on-failure:5
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,7 +87,7 @@ services:
     build:
       context: ../zebezium
       dockerfile: ./Dockerfile
-    restart: on-failure
+    restart: on-failure:5
     depends_on:
       mysql:
         condition: service_healthy

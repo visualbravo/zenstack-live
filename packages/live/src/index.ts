@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import type { SchemaDef, GetModels, FieldDef } from '@zenstackhq/schema'
+import type { SchemaDef, GetModels, FieldDef, GetModelFields, RelationFields, GetModelField } from '@zenstackhq/schema'
 import {
   AnyNullClass,
   DbNullClass,
@@ -62,13 +62,31 @@ const operationMap: Record<DebeziumShortEventType, DatabaseEventType> = {
 export type DatabaseEventType = 'created' | 'updated' | 'deleted'
 export type LiveStreamConsumeOption = 'new' | 'errored' | 'all'
 
+type IsComputedField<
+  Schema extends SchemaDef,
+  ModelName extends GetModels<Schema>,
+  FieldName extends GetModelFields<Schema, ModelName>
+> = GetModelField<Schema, ModelName, FieldName> extends {
+  computed: true
+} ? true : false
+
+type FieldsToOmit<
+  Schema extends SchemaDef,
+  ModelName extends GetModels<Schema>
+> = RelationFields<Schema, ModelName> | keyof ({
+  [FieldName in GetModelFields<Schema, ModelName> as IsComputedField<Schema, ModelName, FieldName> extends true ? FieldName : never]: true
+})
+
+export type LiveStreamWhere<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = Omit<WhereInput<Schema, ModelName, {}, true>, '$expr' | FieldsToOmit<Schema, ModelName>>
+export type LiveStreamModelResult<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = Omit<SimplifiedPlainResult<Schema, ModelName>, FieldsToOmit<Schema, ModelName>>
+
 export type LiveStreamWhen<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = {
-  created?: WhereInput<Schema, ModelName, {}, true>
+  created?: LiveStreamWhere<Schema, ModelName>
   updated?: {
-    before?: WhereInput<Schema, ModelName, {}, true>
-    after?: WhereInput<Schema, ModelName, {}, true>
+    before?: LiveStreamWhere<Schema, ModelName>
+    after?: LiveStreamWhere<Schema, ModelName>
   }
-  deleted?: WhereInput<Schema, ModelName, {}, true>
+  deleted?: LiveStreamWhere<Schema, ModelName>
 }
 
 export type LiveStreamOptions<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = {
@@ -104,7 +122,7 @@ export type RecordCreatedEvent<Schema extends SchemaDef, ModelName extends GetMo
   id: string
   transactionId: string
   date: Date
-  created: SimplifiedPlainResult<Schema, ModelName>
+  created: LiveStreamModelResult<Schema, ModelName>
 }
 
 export type RecordUpdatedEvent<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = {
@@ -113,8 +131,8 @@ export type RecordUpdatedEvent<Schema extends SchemaDef, ModelName extends GetMo
   transactionId: string
   date: Date
   updated: {
-    before: SimplifiedPlainResult<Schema, ModelName>
-    after: SimplifiedPlainResult<Schema, ModelName>
+    before: LiveStreamModelResult<Schema, ModelName>
+    after: LiveStreamModelResult<Schema, ModelName>
   }
 }
 
@@ -123,7 +141,7 @@ export type RecordDeletedEvent<Schema extends SchemaDef, ModelName extends GetMo
   id: string
   transactionId: string
   date: Date
-  deleted: SimplifiedPlainResult<Schema, ModelName>
+  deleted: LiveStreamModelResult<Schema, ModelName>
 }
 
 export type RecordEvent<Schema extends SchemaDef, ModelName extends GetModels<Schema>> =

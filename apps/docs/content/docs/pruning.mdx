@@ -33,7 +33,7 @@ Editing a stream's `when` makes it a new stream, so the old one shows up here wi
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | Streams          | Their consumer groups are destroyed, along with any events waiting to be retried. A stream that comes back later starts from new events.                    | `streams`        |
 | Consumers        | Those that have been gone for `olderThan` with nothing pending are removed from streams that are still in use. This keeps things tidy if your `id` changes. | `consumers`      |
-| Tables           | A table with no streams left is dropped from the publication, and its events are deleted. This stops Debezium from capturing it.                            | `tables`         |
+| Tables           | A table with no streams left is dropped from the publication, and its events are deleted. This stops Zebezium from capturing it.                            | `tables`         |
 | `FOR ALL TABLES` | Individual tables can't be dropped from such a publication, so they're only listed. Their events still age out.                                             | `allTables`      |
 | Unknown streams  | If a stream has never been read and was created before LIVE recorded its streams, nothing shows when it was last used, so it's kept.                        | `unknownStreams` |
 
