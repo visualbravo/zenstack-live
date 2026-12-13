@@ -38,6 +38,7 @@ export { getRedisKeys } from './databases/database'
 const DEFAULT_RETENTION = 24 * 60 * 60 * 1000
 const TRIM_INTERVAL = 60 * 1000
 const READ_TIMEOUT = 2000
+const DEFAULT_BATCH_SIZE = 5
 
 // This has to be atomic, because a stream that comes back between a check and `DEL` would lose its
 // consumer group.
@@ -113,6 +114,14 @@ export type LiveStreamOptions<Schema extends SchemaDef, ModelName extends GetMod
    * longer than your handler takes, otherwise another instance will process the event as well.
    */
   timeout?: number
+
+  /**
+   * How many events are read from Redis at a time. Defaults to 5. A batch is claimed all at once, so
+   * the last event in it has to be handled within `timeout` of the batch being read, otherwise it's
+   * retried while it's still being handled.
+   */
+  batchSize?: number
+
   retention?: number
   when?: LiveStreamWhen<Schema, ModelName>
 }
@@ -278,6 +287,7 @@ export class LiveStream<
   private namesResolved?: Promise<void>
   private readonly discriminator: EventDiscriminator<Schema, ModelName>
   private readonly timeout: number
+  private readonly batchSize: number
   private readonly retention: number
   private readonly mappedFields: [fieldName: string, column: string][]
   private readonly enumNames: Map<string, Map<string, string>>
@@ -296,6 +306,12 @@ export class LiveStream<
 
     this.options = options
     this.timeout = options.timeout ?? 30000
+    this.batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE
+
+    if (!Number.isInteger(this.batchSize) || this.batchSize < 1) {
+      throw new Error(`batchSize (${this.batchSize}) must be a positive integer`)
+    }
+
     this.retention = options.retention ?? DEFAULT_RETENTION
     this.modelName = options.model
     this.database = options.database ?? createLiveDatabase(options.client)
@@ -690,7 +706,7 @@ export class LiveStream<
       this.consumerGroupName,
       this.consumerName,
       'COUNT',
-      5,
+      this.batchSize,
       'BLOCK',
       READ_TIMEOUT,
       'STREAMS',
@@ -717,7 +733,7 @@ export class LiveStream<
       this.timeout,
       '0-0',
       'COUNT',
-      5,
+      this.batchSize,
     )) as unknown as XAutoClaimResult
 
     if (!result?.[1]?.length) return []
@@ -769,6 +785,13 @@ export class ZenStackLive<Schema extends SchemaDef> {
      * longer than your handler takes, otherwise another instance will process the event as well.
      */
     timeout?: number
+
+    /**
+     * How many events are read from Redis at a time. Defaults to 5. A batch is claimed all at once,
+     * so the last event in it has to be handled within `timeout` of the batch being read, otherwise
+     * it's retried while it's still being handled.
+     */
+    batchSize?: number
 
     /**
      * The events to listen for. All events are listened for if this is omitted or empty.

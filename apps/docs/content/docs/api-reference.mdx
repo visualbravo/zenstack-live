@@ -108,6 +108,11 @@ const stream = live.stream({
       type: 'number',
       default: 30000,
     },
+    batchSize: {
+      description: "How many events are read from Redis at a time. The whole batch has to be handled within `timeout`.",
+      type: 'number',
+      default: 5,
+    },
   }}
 />
 
