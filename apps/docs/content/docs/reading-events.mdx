@@ -46,6 +46,26 @@ for await (const event of stream) {
 
 The result is fully typed, and follows the event. So once you've checked `before === null`, TypeScript knows that `after` is a record.
 
+## changes
+
+For an `updated` event, `changes` gives you only the fields that changed, with their new values.
+
+```typescript
+import { changes } from '@visualbravo/zenstack-live'
+
+for await (const event of stream) {
+  if (event.type === 'updated') {
+    const changed = changes(event) // e.g. { name: 'Ada' }
+
+    if ('email' in changed) {
+      // ...
+    }
+  }
+}
+```
+
+Values are compared by content, so a `Date`, `Decimal`, `Bytes`, list or JSON field only shows up if what it holds is different.
+
 ## What Events Don't Contain
 
 - **Relations.** An event describes one row, so `post.author` isn't there. Use `post.authorId` to look it up.

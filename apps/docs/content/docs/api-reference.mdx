@@ -15,7 +15,7 @@ const live = new ZenStackLive({
   client,
 
   redis: {
-    url: process.env.REDIS_URL!,
+    url: process.env.REDIS_URL,
   },
 })
 ```
@@ -243,6 +243,14 @@ Gives every event the same `{ before, after }` shape. See [beforeAfter](/docs/re
 
 ```typescript
 function beforeAfter<Event extends BeforeAfterEvent>(event: Event): BeforeAfterResult<Event>
+```
+
+## changes()
+
+The fields of an updated record that changed, with their values from `after`. See [changes](/docs/reading-events#changes).
+
+```typescript
+function changes<Schema, Model>(event: RecordUpdatedEvent<Schema, Model>): Partial<LiveStreamModelResult<Schema, Model>>
 ```
 
 ## Types

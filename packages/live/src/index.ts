@@ -1075,6 +1075,77 @@ export function beforeAfter(event: BeforeAfterEvent) {
   }
 }
 
+export function changes<Row>(event: {
+  type: 'updated'
+  updated: { before: Row; after: Row }
+}): Partial<Row> {
+  const before = event.updated.before as Record<string, unknown>
+  const after = event.updated.after as Record<string, unknown>
+  const changed: Record<string, unknown> = {}
+
+  for (const [fieldName, value] of Object.entries(after)) {
+    if (!isEqualValue(before[fieldName], value)) {
+      changed[fieldName] = value
+    }
+  }
+
+  return changed as Partial<Row>
+}
+
+// Covers what hydration produces: primitives, `Decimal`, `Date`, bytes, arrays, and JSON objects.
+function isEqualValue(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true
+  }
+
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Number.isNaN(a) && Number.isNaN(b)
+  }
+
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false
+  }
+
+  if (Decimal.isDecimal(a) || Decimal.isDecimal(b)) {
+    return (
+      Decimal.isDecimal(a) &&
+      Decimal.isDecimal(b) &&
+      (a.equals(b) || (a.isNaN() && b.isNaN()))
+    )
+  }
+
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
+  }
+
+  if (a instanceof Uint8Array || b instanceof Uint8Array) {
+    return (
+      a instanceof Uint8Array && b instanceof Uint8Array && Buffer.from(a).equals(Buffer.from(b))
+    )
+  }
+
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => isEqualValue(item, b[index]))
+    )
+  }
+
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+
+  return (
+    aKeys.length === bKeys.length &&
+    aKeys.every(
+      key =>
+        Object.hasOwn(b, key) &&
+        isEqualValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  )
+}
+
 function getRedisStream(
   { streamPrefix }: LiveRedisKeys,
   { schemaName, tableName }: Pick<CapturedTable, 'schemaName' | 'tableName'>,
