@@ -1,6 +1,6 @@
 /* eslint-disable */
 
-import type { SchemaDef, GetModels, FieldDef } from '@zenstackhq/schema'
+import type { SchemaDef, GetModels, FieldDef, GetModelFields, RelationFields, GetModelField } from '@zenstackhq/schema'
 import {
   AnyNullClass,
   DbNullClass,
@@ -38,6 +38,7 @@ export { getRedisKeys } from './databases/database'
 const DEFAULT_RETENTION = 24 * 60 * 60 * 1000
 const TRIM_INTERVAL = 60 * 1000
 const READ_TIMEOUT = 2000
+const DEFAULT_BATCH_SIZE = 5
 
 // This has to be atomic, because a stream that comes back between a check and `DEL` would lose its
 // consumer group.
@@ -62,13 +63,31 @@ const operationMap: Record<DebeziumShortEventType, DatabaseEventType> = {
 export type DatabaseEventType = 'created' | 'updated' | 'deleted'
 export type LiveStreamConsumeOption = 'new' | 'errored' | 'all'
 
+type IsComputedField<
+  Schema extends SchemaDef,
+  ModelName extends GetModels<Schema>,
+  FieldName extends GetModelFields<Schema, ModelName>
+> = GetModelField<Schema, ModelName, FieldName> extends {
+  computed: true
+} ? true : false
+
+type FieldsToOmit<
+  Schema extends SchemaDef,
+  ModelName extends GetModels<Schema>
+> = RelationFields<Schema, ModelName> | keyof ({
+  [FieldName in GetModelFields<Schema, ModelName> as IsComputedField<Schema, ModelName, FieldName> extends true ? FieldName : never]: true
+})
+
+export type LiveStreamWhere<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = Omit<WhereInput<Schema, ModelName, {}, true>, '$expr' | FieldsToOmit<Schema, ModelName>>
+export type LiveStreamModelResult<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = Omit<SimplifiedPlainResult<Schema, ModelName>, FieldsToOmit<Schema, ModelName>>
+
 export type LiveStreamWhen<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = {
-  created?: WhereInput<Schema, ModelName, {}, true>
+  created?: LiveStreamWhere<Schema, ModelName>
   updated?: {
-    before?: WhereInput<Schema, ModelName, {}, true>
-    after?: WhereInput<Schema, ModelName, {}, true>
+    before?: LiveStreamWhere<Schema, ModelName>
+    after?: LiveStreamWhere<Schema, ModelName>
   }
-  deleted?: WhereInput<Schema, ModelName, {}, true>
+  deleted?: LiveStreamWhere<Schema, ModelName>
 }
 
 export type LiveStreamOptions<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = {
@@ -95,6 +114,14 @@ export type LiveStreamOptions<Schema extends SchemaDef, ModelName extends GetMod
    * longer than your handler takes, otherwise another instance will process the event as well.
    */
   timeout?: number
+
+  /**
+   * How many events are read from Redis at a time. Defaults to 5. A batch is claimed all at once, so
+   * the last event in it has to be handled within `timeout` of the batch being read, otherwise it's
+   * retried while it's still being handled.
+   */
+  batchSize?: number
+
   retention?: number
   when?: LiveStreamWhen<Schema, ModelName>
 }
@@ -104,7 +131,7 @@ export type RecordCreatedEvent<Schema extends SchemaDef, ModelName extends GetMo
   id: string
   transactionId: string
   date: Date
-  created: SimplifiedPlainResult<Schema, ModelName>
+  created: LiveStreamModelResult<Schema, ModelName>
 }
 
 export type RecordUpdatedEvent<Schema extends SchemaDef, ModelName extends GetModels<Schema>> = {
@@ -113,8 +140,8 @@ export type RecordUpdatedEvent<Schema extends SchemaDef, ModelName extends GetMo
   transactionId: string
   date: Date
   updated: {
-    before: SimplifiedPlainResult<Schema, ModelName>
-    after: SimplifiedPlainResult<Schema, ModelName>
+    before: LiveStreamModelResult<Schema, ModelName>
+    after: LiveStreamModelResult<Schema, ModelName>
   }
 }
 
@@ -123,7 +150,7 @@ export type RecordDeletedEvent<Schema extends SchemaDef, ModelName extends GetMo
   id: string
   transactionId: string
   date: Date
-  deleted: SimplifiedPlainResult<Schema, ModelName>
+  deleted: LiveStreamModelResult<Schema, ModelName>
 }
 
 export type RecordEvent<Schema extends SchemaDef, ModelName extends GetModels<Schema>> =
@@ -260,6 +287,7 @@ export class LiveStream<
   private namesResolved?: Promise<void>
   private readonly discriminator: EventDiscriminator<Schema, ModelName>
   private readonly timeout: number
+  private readonly batchSize: number
   private readonly retention: number
   private readonly mappedFields: [fieldName: string, column: string][]
   private readonly enumNames: Map<string, Map<string, string>>
@@ -278,6 +306,12 @@ export class LiveStream<
 
     this.options = options
     this.timeout = options.timeout ?? 30000
+    this.batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE
+
+    if (!Number.isInteger(this.batchSize) || this.batchSize < 1) {
+      throw new Error(`batchSize (${this.batchSize}) must be a positive integer`)
+    }
+
     this.retention = options.retention ?? DEFAULT_RETENTION
     this.modelName = options.model
     this.database = options.database ?? createLiveDatabase(options.client)
@@ -672,7 +706,7 @@ export class LiveStream<
       this.consumerGroupName,
       this.consumerName,
       'COUNT',
-      5,
+      this.batchSize,
       'BLOCK',
       READ_TIMEOUT,
       'STREAMS',
@@ -699,7 +733,7 @@ export class LiveStream<
       this.timeout,
       '0-0',
       'COUNT',
-      5,
+      this.batchSize,
     )) as unknown as XAutoClaimResult
 
     if (!result?.[1]?.length) return []
@@ -751,6 +785,13 @@ export class ZenStackLive<Schema extends SchemaDef> {
      * longer than your handler takes, otherwise another instance will process the event as well.
      */
     timeout?: number
+
+    /**
+     * How many events are read from Redis at a time. Defaults to 5. A batch is claimed all at once,
+     * so the last event in it has to be handled within `timeout` of the batch being read, otherwise
+     * it's retried while it's still being handled.
+     */
+    batchSize?: number
 
     /**
      * The events to listen for. All events are listened for if this is omitted or empty.
@@ -1055,6 +1096,77 @@ export function beforeAfter(event: BeforeAfterEvent) {
     before: event.deleted,
     after: null,
   }
+}
+
+export function changes<Row>(event: {
+  type: 'updated'
+  updated: { before: Row; after: Row }
+}): Partial<Row> {
+  const before = event.updated.before as Record<string, unknown>
+  const after = event.updated.after as Record<string, unknown>
+  const changed: Record<string, unknown> = {}
+
+  for (const [fieldName, value] of Object.entries(after)) {
+    if (!isEqualValue(before[fieldName], value)) {
+      changed[fieldName] = value
+    }
+  }
+
+  return changed as Partial<Row>
+}
+
+// Covers what hydration produces: primitives, `Decimal`, `Date`, bytes, arrays, and JSON objects.
+function isEqualValue(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true
+  }
+
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Number.isNaN(a) && Number.isNaN(b)
+  }
+
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false
+  }
+
+  if (Decimal.isDecimal(a) || Decimal.isDecimal(b)) {
+    return (
+      Decimal.isDecimal(a) &&
+      Decimal.isDecimal(b) &&
+      (a.equals(b) || (a.isNaN() && b.isNaN()))
+    )
+  }
+
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
+  }
+
+  if (a instanceof Uint8Array || b instanceof Uint8Array) {
+    return (
+      a instanceof Uint8Array && b instanceof Uint8Array && Buffer.from(a).equals(Buffer.from(b))
+    )
+  }
+
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => isEqualValue(item, b[index]))
+    )
+  }
+
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+
+  return (
+    aKeys.length === bKeys.length &&
+    aKeys.every(
+      key =>
+        Object.hasOwn(b, key) &&
+        isEqualValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  )
 }
 
 function getRedisStream(

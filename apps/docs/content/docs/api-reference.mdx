@@ -15,7 +15,7 @@ const live = new ZenStackLive({
   client,
 
   redis: {
-    url: process.env.REDIS_URL!,
+    url: process.env.REDIS_URL,
   },
 })
 ```
@@ -29,7 +29,7 @@ const live = new ZenStackLive({
       required: true,
     },
     'redis.url': {
-      description: 'The Redis that Debezium writes to.',
+      description: 'The Redis that Zebezium writes to.',
       type: 'string',
       required: true,
     },
@@ -107,6 +107,11 @@ const stream = live.stream({
       description: "How long an event can go unacknowledged before it's retried, in milliseconds.",
       type: 'number',
       default: 30000,
+    },
+    batchSize: {
+      description: "How many events are read from Redis at a time. The whole batch has to be handled within `timeout`.",
+      type: 'number',
+      default: 5,
     },
   }}
 />
@@ -225,7 +230,7 @@ All events share these fields.
     },
     id: { description: "The event's unique ID. Stays the same on redelivery.", type: 'string' },
     transactionId: { description: 'The transaction that made the change.', type: 'string' },
-    date: { description: 'When Debezium processed the change.', type: 'Date' },
+    date: { description: 'When Zebezium processed the change.', type: 'Date' },
   }}
 />
 
@@ -243,6 +248,14 @@ Gives every event the same `{ before, after }` shape. See [beforeAfter](/docs/re
 
 ```typescript
 function beforeAfter<Event extends BeforeAfterEvent>(event: Event): BeforeAfterResult<Event>
+```
+
+## changes()
+
+The fields of an updated record that changed, with their values from `after`. See [changes](/docs/reading-events#changes).
+
+```typescript
+function changes<Schema, Model>(event: RecordUpdatedEvent<Schema, Model>): Partial<LiveStreamModelResult<Schema, Model>>
 ```
 
 ## Types

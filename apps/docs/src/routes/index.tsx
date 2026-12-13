@@ -63,6 +63,7 @@ for await (const event of stream) {
   await sendEmail({
     to: user.email,
     subject: \`Welcome, \${user.name}!\`,
+    idempotencyKey: event.id,
   })
 }`,
   },
@@ -100,6 +101,7 @@ for await (const event of stream) {
     code: `const stream = live.stream({
   model: 'Post',
   slug: 'cache',
+  consume: 'new',
 })
 
 for await (const event of stream) {
@@ -108,9 +110,9 @@ for await (const event of stream) {
     continue
   }
 
-  const { after } = beforeAfter(event)
+  const { after: post } = beforeAfter(event)
 
-  await redis.set(\`posts:\${after.id}\`, after)
+  await redis.set(\`posts:\${post.id}\`, post)
 }`,
   },
   {
@@ -161,6 +163,7 @@ for await (const event of stream) {
   await sendEmail({
     to: order.contactEmail,
     subject: \`Your package was delivered at \${toHumanReadable(event.date)}\`,
+    idempotencyKey: event.id,
   })
 }`,
   },
@@ -182,10 +185,10 @@ function Home() {
             </span>
             <span
               aria-hidden
-              className='relative flex size-12'
+              className='relative flex size-[1ch]'
             >
               <span className='absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75' />
-              <span className='relative inline-flex size-12 rounded-full bg-red-500' />
+              <span className='relative inline-flex size-[1ch] rounded-full bg-red-500' />
             </span>
           </h1>
 
@@ -202,7 +205,7 @@ function Home() {
               className='inline-flex items-center gap-2 rounded-lg bg-fd-primary px-5 py-2.5 text-sm font-medium text-fd-primary-foreground transition-colors hover:bg-fd-primary/90'
             >
               <Zap className='size-4' />
-              Get started
+              Get Started
             </Link>
 
             <a
