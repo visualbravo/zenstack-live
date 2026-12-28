@@ -9,7 +9,7 @@ Streams need a long-running process, but your handlers don't. A small worker can
 ```typescript
 for await (const event of stream) {
   try {
-    const response = await fetch(process.env.WEBHOOK_URL!, {
+    const response = await fetch(process.env.WEBHOOK_URL, {
       method: 'POST',
 
       headers: {

@@ -1,5 +1,6 @@
 {
   "npm.packageManager": "bun",
+  "js/ts.tsdk.path": "./node_modules/typescript/lib",
   "npm.scriptRunner": "bun",
   "editor.quickSuggestions": {
     "strings": "on"
@@ -12,5 +13,6 @@
   "vscode-postgres.defaultDatabase": "postgres",
   "files.associations": {
     "*.zmodel": "zmodel-v3"
-  }
+  },
+  "js/ts.experimental.useTsgo": true
 }

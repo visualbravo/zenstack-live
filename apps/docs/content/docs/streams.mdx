@@ -29,13 +29,13 @@ Only `model` and `slug` are required. All of the options are listed in the [API 
 
 A stream is identified by its `slug`, `model`, and `when`. Together, they decide which consumer group it reads from, and that decides what it has already seen.
 
-| If you...                                 | Then...                                                                                                           |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Restart with the same options             | The stream picks up where it left off.                                                                            |
-| Run the same options in several processes | They share the work, and each event goes to [one of them](/docs/scaling).                                         |
-| Use a different slug                      | It's a separate stream that gets its own copy of every event.                                                     |
-| Change `when`                             | It's a new stream. It starts from new events, and the old one is left behind until you [prune it](/docs/pruning). |
-| Change `consume` or `timeout`             | Nothing changes. They aren't part of a stream's identity.                                                         |
+| If you...                                  | Then...                                                                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Restart with the same options              | The stream picks up where it left off.                                                                            |
+| Run the same options in several processes  | They share the work, and each event goes to [one of them](/docs/scaling).                                         |
+| Use a different slug                       | It's a separate stream that gets its own copy of every event.                                                     |
+| Change `when`                              | It's a new stream. It starts from new events, and the old one is left behind until you [prune it](/docs/pruning). |
+| Change `consume`, `timeout` or `batchSize` | Nothing changes. They aren't part of a stream's identity.                                                         |
 
 <Callout type="warn" title="Keep filters stable">
   Anything computed in `when` becomes part of the stream's identity. A filter like `{ createdAt: { gt: new Date() } }` is different every time your process starts, so you'd get a new stream on every restart, and lose whatever happened while you were down.
@@ -116,4 +116,4 @@ To shut down on purpose, call `live.disconnect()`. Your loop then either ends or
 process.once('SIGTERM', () => live.disconnect())
 ```
 
-If you leave a loop early with `break` or `return`, the current event is left unacknowledged, along with the rest of its batch, which can be up to 5 events. They're retried after `timeout`, unless the stream uses `consume: 'new'`.
+If you leave a loop early with `break` or `return`, the current event is left unacknowledged, along with the rest of its batch, which can be up to `batchSize` events (5 by default). They're retried after `timeout`, unless the stream uses `consume: 'new'`.

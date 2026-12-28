@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, test } from 'vitest'
 import {
   beforeAfter,
+  changes,
   type LiveStreamWhen,
   type ZenStackLive,
   type RecordCreatedEvent,
@@ -164,5 +165,30 @@ describe('beforeAfter', () => {
     expectTypeOf(beforeAfter(event)).toEqualTypeOf<
       { before: null; after: Row } | { before: Row; after: Row } | { before: Row; after: null }
     >()
+  })
+})
+
+describe('changes', () => {
+  test('is a partial row', () => {
+    const event = eventOf(live.stream({ model: 'User', slug: 'test', when: { updated: {} } }))
+
+    expectTypeOf(changes(event)).toEqualTypeOf<Partial<Updated['updated']['after']>>()
+  })
+
+  test('follows a narrowed event', () => {
+    const event = eventOf(
+      live.stream({ model: 'User', slug: 'test', when: { created: {}, updated: {} } }),
+    )
+
+    if (event.type === 'updated') {
+      expectTypeOf(changes(event)).toEqualTypeOf<Partial<Updated['updated']['after']>>()
+    }
+  })
+
+  test('rejects other events', () => {
+    const event = eventOf(live.stream({ model: 'User', slug: 'test', when: { created: {} } }))
+
+    // @ts-expect-error
+    changes(event)
   })
 })

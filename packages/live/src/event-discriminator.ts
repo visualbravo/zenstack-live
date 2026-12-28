@@ -24,7 +24,7 @@ export class EventDiscriminator<Schema extends SchemaDef, ModelName extends GetM
     this.when =
       when.created || when.updated || when.deleted
         ? when
-        : { created: {}, updated: {}, deleted: {} }
+        : { created: {}, updated: {}, deleted: {} } as LiveStreamWhen<Schema, ModelName>
 
     this.queryCompiler = new QueryCompiler({
       client: streamOptions.client,

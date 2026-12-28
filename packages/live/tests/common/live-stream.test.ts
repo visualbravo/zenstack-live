@@ -397,6 +397,43 @@ describe.each(dialects)('ZenStackLive on $name', dialect => {
     expect(delivered[1]).toBe(delivered[0])
   }, 10000)
 
+  describe('batchSize', () => {
+    test.each([0, -1, 1.5, Number.NaN])('rejects %s', batchSize => {
+      expect(() =>
+        live.stream({ model: 'User', slug: 'test-batch-size-invalid', batchSize }),
+      ).toThrow('batchSize')
+    })
+
+    test.each([1, 3])(
+      'claims %i events per read',
+      async batchSize => {
+        const batchLive = new ZenStackLive({ client, redis: { url: process.env['REDIS_URL']! } })
+
+        const stream = batchLive.stream({
+          model: 'User',
+          slug: `test-batch-size-${batchSize}`,
+          consume: 'new',
+          batchSize,
+        })
+
+        await client.user.createMany({ data: Array.from({ length: 4 }, () => ({ enum: 'FREE' })) })
+
+        // Let Debezium deliver every event before the first read.
+        await new Promise(resolve => setTimeout(resolve, 2000))
+
+        // Stopping on the first event leaves the rest of its batch claimed but unacknowledged.
+        await stream[Symbol.asyncIterator]().next()
+
+        const pending = (await redis.xpending(userStream, `${userStream}.${stream.id}`)) as [number]
+
+        batchLive.disconnect()
+
+        expect(pending[0]).toBe(batchSize)
+      },
+      10000,
+    )
+  })
+
   describe('skipped events', () => {
     const streamName = userStream
 
